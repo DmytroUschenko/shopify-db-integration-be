@@ -1,0 +1,17 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+coverage
+*.log
+.DS_Store
+.vscode
+README.md
+DEBUG.md
+docs
+test
+**/*.spec.ts
+**/*.e2e-spec.ts

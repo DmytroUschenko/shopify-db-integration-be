@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.debug
+    command: >
+      node --inspect=0.0.0.0:9230
+        -r ts-node/register
+        -r tsconfig-paths/register
+        src/main.ts
+    volumes:
+      - ./src:/app/src
+    ports:
+      - "3001:3001"
+      - "9230:9230"
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+    networks:
+      - app-network
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata-debug:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+volumes:
+  pgdata-debug:
+
+networks:
+  app-network:
+    driver: bridge

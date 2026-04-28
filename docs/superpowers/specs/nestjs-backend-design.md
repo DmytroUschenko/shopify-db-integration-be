@@ -35,16 +35,20 @@ shopify-integration-backend/
 │   │   ├── shops.controller.ts
 │   │   ├── shops.service.ts
 │   │   └── shops.module.ts
+│   ├── orders/
+│   │   ├── order.processor.ts           # OrderProcessor — handles order entity events
+│   │   └── orders.module.ts             # Thin module — provides + exports OrderProcessor
+│   ├── customers/
+│   │   ├── customer.processor.ts        # CustomerProcessor — handles customer entity events
+│   │   └── customers.module.ts          # Thin module — provides + exports CustomerProcessor
 │   └── webhooks/
 │       ├── processors/
-│       │   ├── webhook-processor.interface.ts  # ProcessorInterface with process(event) method
-│       │   ├── order.processor.ts              # OrderProcessor — handles order entity events
-│       │   └── customer.processor.ts           # CustomerProcessor — handles customer entity events
+│       │   └── webhook-processor.interface.ts  # ProcessorInterface with process(event) method
 │       ├── webhook-event.entity.ts
 │       ├── webhooks.controller.ts
 │       ├── webhook-job.service.ts              # Scheduled job — picks up 'new' events, dispatches to processors
 │       ├── webhooks.service.ts
-│       └── webhooks.module.ts
+│       └── webhooks.module.ts                  # Imports OrdersModule + CustomersModule
 ├── .vscode/
 │   └── launch.json                      # VS Code debugger attach config
 ├── Dockerfile                           # Multi-stage production image
@@ -190,17 +194,42 @@ export interface WebhookProcessorInterface {
 
 Each domain module owns its processor and implements `WebhookProcessorInterface`:
 
-- `OrderProcessor` — handles `{ entity: 'order', action: 'create' | 'update' }`
-- `CustomerProcessor` — handles `{ entity: 'customer', action: 'create' | 'update' }`
+- `OrderProcessor` — lives in `src/orders/`, handles `{ entity: 'order', action: 'create' | 'update' }`
+- `CustomerProcessor` — lives in `src/customers/`, handles `{ entity: 'customer', action: 'create' | 'update' }`
 
-Processors are registered in `WebhooksModule` under the `WEBHOOK_PROCESSORS` injection token:
+Each domain module is a thin NestJS module that provides and exports its processor:
 
 ```typescript
-{
-  provide: 'WEBHOOK_PROCESSORS',
-  useFactory: (order: OrderProcessor, customer: CustomerProcessor) => [order, customer],
-  inject: [OrderProcessor, CustomerProcessor],
-}
+// src/orders/orders.module.ts
+@Module({ providers: [OrderProcessor], exports: [OrderProcessor] })
+export class OrdersModule {}
+
+// src/customers/customers.module.ts
+@Module({ providers: [CustomerProcessor], exports: [CustomerProcessor] })
+export class CustomersModule {}
+```
+
+`WebhooksModule` imports both domain modules and composes the `WEBHOOK_PROCESSORS` token:
+
+```typescript
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([WebhookEvent]),
+    OrdersModule,
+    CustomersModule,
+  ],
+  providers: [
+    WebhooksService,
+    WebhookJobService,
+    {
+      provide: 'WEBHOOK_PROCESSORS',
+      useFactory: (order: OrderProcessor, customer: CustomerProcessor) => [order, customer],
+      inject: [OrderProcessor, CustomerProcessor],
+    },
+  ],
+  controllers: [WebhooksController],
+})
+export class WebhooksModule {}
 ```
 
 ### Job Runner (`WebhookJobService`)
